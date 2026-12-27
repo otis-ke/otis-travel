@@ -1,0 +1,12 @@
+{
+  "files": {
+    "main.css": "/otis-travel/static/css/main.33c485c8.css",
+    "main.js": "/otis-travel/static/js/main.b2798ae2.js",
+    "static/media/gabarito.woff2": "/otis-travel/static/media/gabarito.63a137c71555b179a433.woff2",
+    "index.html": "/otis-travel/index.html"
+  },
+  "entrypoints": [
+    "static/css/main.33c485c8.css",
+    "static/js/main.b2798ae2.js"
+  ]
+}
