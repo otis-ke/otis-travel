@@ -2,42 +2,50 @@ import React, { useState } from 'react';
 import Home from './components/Home';
 import Stay from './components/Stay';
 import Trips from './components/Trips';
+import Near from './components/Near';
 import stays from './stays';
 import useParallax from './useParallax';
-import { useRoute, useStored } from './booking';
-
-const newCode = () => `OT-${Array.from(crypto.getRandomValues(new Uint8Array(5)), (n) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('')}`;
+import { nightsBetween, problemWith, useRoute, useStored } from './booking';
 
 const App = () => {
   const [page, id] = useRoute();
-  const [search, setSearch] = useState({ where: '', from: '', to: '', guests: 1 });
-  const [trips, setTrips] = useStored('otis-trips', []);
+  const [search, setSearch] = useState({ where: '', from: '', to: '', guests: 2 });
+  const [trips, setTrips] = useStored('otis-plans', []);
   const [saved, setSaved] = useStored('otis-saved', []);
-  const [latest, setLatest] = useState('');
   const stay = page === 'stay' && stays.find((s) => s.id === id);
-  useParallax(`${page}/${id}/${trips.length}`);
+  useParallax(`${page}/${id}`);
 
   const toggle = (x) => setSaved(saved.includes(x) ? saved.filter((s) => s !== x) : [...saved, x]);
-  const book = (trip) => {
-    const code = newCode();
-    setTrips([...trips, { ...trip, code }]);
-    setLatest(code);
+  // Returns what is wrong with the dates, or nothing once the stay is in the plan.
+  const plan = (place) => {
+    const problem = problemWith(search);
+    if (problem) return problem;
+    const { from, to, guests } = search;
+    if (trips.some((t) => from < t.to && to > t.from)) {
+      const other = trips.find((t) => from < t.to && to > t.from);
+      return `Your trip already has ${other.name} on some of those ${nightsBetween(from, to) === 1 ? 'dates' : 'nights'}.`;
+    }
+    const { name, lat, lon, web, phone, photos } = place;
+    setTrips([...trips, { id: `${Date.now().toString(36)}`, stay: place.id, name, place: place.place, lat, lon, web, phone, photo: photos?.[0].f, from, to, guests, cost: '', ref: '' }]);
     window.location.hash = '#/trips';
+    return '';
   };
-  const cancel = (code) => { setTrips(trips.map((t) => (t.code === code ? { ...t, cancelled: true } : t))); setLatest(''); };
-  const live = trips.filter((t) => !t.cancelled).length;
+  const change = (key, patch) => setTrips(trips.map((t) => (t.id === key ? { ...t, ...patch } : t)));
+  const remove = (key) => setTrips(trips.filter((t) => t.id !== key));
 
   return (
     <>
-      <header className={stay || page === 'trips' ? 'top solid' : 'top'}>
+      <header className={!page || page === 'saved' ? 'top' : 'top solid'}>
         <a href="#/" className="logo">Otis Travel</a>
-        <a href="#/trips" onClick={() => setLatest('')}>Your trips{live > 0 && ` (${live})`}</a>
+        <a href="#/trips">Your trip{trips.length > 0 && ` (${trips.length})`}</a>
       </header>
-      {page === 'trips' ? <Trips trips={trips} cancel={cancel} latest={latest} />
-        : stay ? <Stay key={stay.id} {...{ stay, search, setSearch, trips, book, saved, toggle }} />
-          : <Home {...{ search, setSearch, trips, saved, toggle }} />}
+      {page === 'trips' ? <Trips {...{ trips, change, remove }} />
+        : page === 'near' ? <Near key={id} text={decodeURIComponent(id || '')} {...{ search, setSearch, plan }} />
+          : stay ? <Stay key={stay.id} {...{ stay, search, setSearch, plan, saved, toggle }} />
+            : <Home {...{ search, setSearch, saved, toggle }} />}
       <footer>
-        <p>A demo by <a href="https://otis-ke.github.io/portfolio/">Vincent Otis</a>. The places are real. The houses, prices and bookings are samples.</p>
+        <p>Made by <a href="https://otis-ke.github.io/portfolio/">Vincent Otis</a>. Otis Travel is a guide and a planner: you book and pay with the hotel or the booking site.</p>
+        <p>Photographs from Wikimedia Commons, credited on each page. Places from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Satellite pictures by Esri and Maxar.</p>
       </footer>
     </>
   );

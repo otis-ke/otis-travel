@@ -6,18 +6,25 @@ export const addDays = (date, n) => { const d = new Date(`${date}T12:00:00`); d.
 export const today = () => iso(new Date());
 export const nightsBetween = (a, b) => (a && b ? Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 864e5) : 0);
 export const nice = (date) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-// Leaving on the day someone else arrives is fine, so the end date is not counted.
-export const clash = (trips, stayId, from, to) => trips.some((t) => t.stay === stayId && !t.cancelled && from < t.to && to > t.from);
 
-export function problemWith({ stay, from, to, guests, trips }) {
-  const nights = nightsBetween(from, to);
+export const photo = (f, small) => `${process.env.PUBLIC_URL}/photos/${small ? 'small/' : ''}${f}`;
+
+// Live prices live on the booking sites, so these links open them with the place, dates and guests filled in.
+const when = ({ from, to }) => (from && to && to > from ? { from, to } : null);
+export function bookingLink(name, place, search) {
+  const d = when(search);
+  return `https://www.booking.com/searchresults.html?${new URLSearchParams({ ss: `${name}, ${place}`, group_adults: search.guests, no_rooms: 1, ...(d ? { checkin: d.from, checkout: d.to } : {}) })}`;
+}
+export function airbnbLink(place, search) {
+  const d = when(search);
+  return `https://www.airbnb.com/s/${encodeURIComponent(place)}/homes?${new URLSearchParams({ adults: search.guests, ...(d ? { checkin: d.from, checkout: d.to } : {}) })}`;
+}
+export const directions = ({ lat, lon }) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
+
+export function problemWith({ from, to }) {
   if (!from || !to) return 'Pick the day you arrive and the day you leave.';
   if (from < today()) return 'Your arrival day has already passed.';
-  if (nights < 1) return 'You need to leave after you arrive.';
-  if (nights < stay.min) return `This place asks for at least ${stay.min} nights.`;
-  if (nights > 60) return 'The longest booking is 60 nights.';
-  if (guests > stay.guests) return `This place sleeps ${stay.guests}.`;
-  if (clash(trips, stay.id, from, to)) return 'You already have this place booked on some of those nights.';
+  if (nightsBetween(from, to) < 1) return 'You need to leave after you arrive.';
   return '';
 }
 
@@ -38,13 +45,16 @@ export function useRoute() {
   return route;
 }
 
-export function calendarFile(trip, stay) {
+// Commas and new lines have a meaning in calendar files, so they are escaped.
+const safe = (t) => String(t).replace(/([\\,;])/g, '\\$1').replace(/\n/g, '\\n');
+export function calendarFile(trip) {
   const day = (d) => d.replace(/-/g, '');
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Otis Travel//EN', 'BEGIN:VEVENT', `UID:${trip.code}@otis-travel`, `DTSTAMP:${day(today())}T000000Z`,
-    `DTSTART;VALUE=DATE:${day(trip.from)}`, `DTEND;VALUE=DATE:${day(trip.to)}`, `SUMMARY:${stay.name}\\, ${stay.town}`, `DESCRIPTION:Otis Travel booking ${trip.code} (demo)`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Otis Travel//EN', 'BEGIN:VEVENT', `UID:${trip.id}@otis-travel`, `DTSTAMP:${day(today())}T000000Z`,
+    `DTSTART;VALUE=DATE:${day(trip.from)}`, `DTEND;VALUE=DATE:${day(trip.to)}`, `SUMMARY:${safe(`${trip.name}, ${trip.place}`)}`, `GEO:${trip.lat};${trip.lon}`,
+    `DESCRIPTION:${safe([trip.ref && `Booking reference ${trip.ref}`, trip.phone, trip.web].filter(Boolean).join('\n'))}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' }));
-  a.download = `otis-travel-${trip.code}.ics`;
+  a.download = `${trip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.ics`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
